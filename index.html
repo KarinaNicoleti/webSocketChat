@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>WebSocket Chat</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #e5ddd5;  /* Cor de fundo suave */
+            display: flex;
+            flex-direction: column;
+            height: 100vh;  /* Garantir que a tela ocupe toda a altura */
+            margin: 0;
+        }
+
+        h1 {
+            margin: 0;
+            padding: 20px;
+            background-color: #128C7E;
+            color: white;
+            text-align: center;
+        }
+
+        #chatContainer {
+            flex: 1;  /* Deixa o container do chat ocupar o restante da tela */
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            overflow-y: auto;
+            justify-content: flex-end;
+        }
+
+        .message {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            word-wrap: break-word;
+        }
+
+        .own {
+            justify-content: flex-end;
+        }
+
+        .other {
+            justify-content: flex-start;
+        }
+
+        .message .avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            margin: 0 10px;
+        }
+
+        .messageContent {
+            max-width: 70%;
+            padding: 10px;
+            border-radius: 10px;
+            background-color: #f1f0f0;
+            font-size: 16px;
+        }
+
+        .own .messageContent {
+            background-color: #dcf8c6;
+        }
+
+        .other .messageContent {
+            background-color: #fff;
+        }
+
+        .timestamp {
+            font-size: 0.75em;
+            color: #999;
+            margin-left: 5px;
+        }
+
+        .inputContainer {
+            display: flex;
+            align-items: center;
+            padding: 10px;
+            background-color: #fff;
+            border-top: 1px solid #ddd;
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+        }
+
+        #msgInput {
+            padding: 10px;
+            border-radius: 20px;
+            width: 80%;
+            border: 1px solid #ddd;
+            margin-right: 10px;
+            font-size: 16px;
+        }
+
+        #sendBtn {
+            padding: 10px 15px;
+            border-radius: 50%;
+            background-color: #128C7E;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        #sendBtn:hover {
+            background-color: #075E54;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>WebSocket Chat</h1>
+    
+    <div id="chatContainer">
+        <!-- Aqui vão as mensagens -->
+    </div>
+
+    <div class="inputContainer">
+        <input id="msgInput" placeholder="Digite uma mensagem">
+        <button id="sendBtn">Enviar</button>
+    </div>
+
+    <script>
+        // Pergunta o nome do usuário ao entrar
+        let userName = prompt("Digite seu nome de usuário:");
+        if (!userName || userName.trim() === "") {
+            userName = "User" + Math.floor(Math.random() * 1000);
+        }
+
+        // Gera uma cor aleatória para o usuário e o avatar
+        const userColor = "#" + Math.floor(Math.random() * 16777215).toString(16);
+        const avatarColor = "#" + Math.floor(Math.random() * 16777215).toString(16);
+
+        const ws = new WebSocket('ws://localhost:8080');
+
+        const messagesList = document.getElementById('chatContainer');
+        const input = document.getElementById('msgInput');
+        const sendBtn = document.getElementById('sendBtn');
+
+        // Mantendo o histórico de mensagens
+        let messageHistory = [];
+
+        ws.onopen = () => {
+            console.log(`Conectado ao servidor WebSocket como ${userName}`);
+            // Envia uma notificação para o servidor quando o usuário entra
+            ws.send(JSON.stringify({
+                user: userName,
+                color: userColor,
+                message: `${userName} entrou no chat!`,
+                type: 'notification'
+            }));
+        };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+
+            // Adiciona a nova mensagem ao histórico
+            messageHistory.push(data);
+
+            // Atualiza o chat com todas as mensagens do histórico
+            updateChat();
+        };
+
+        sendBtn.onclick = () => {
+            const msg = input.value;
+            if (msg) {
+                const messageData = {
+                    user: userName,
+                    color: userColor,
+                    message: msg,
+                    type: 'message',
+                    timestamp: new Date().toISOString() // Timestamps agora são capturados no momento do envio
+                };
+
+                // Envia a mensagem para o servidor
+                ws.send(JSON.stringify(messageData));
+
+                // Adiciona a mensagem ao histórico
+                messageHistory.push(messageData);
+
+                // Atualiza o chat
+                updateChat();
+
+                // Limpa o campo de input
+                input.value = '';
+            }
+        };
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') sendBtn.click();
+        });
+
+        // Função para atualizar o chat com todas as mensagens
+        function updateChat() {
+            // Limpa o container de mensagens
+            messagesList.innerHTML = '';
+
+            // Itera pelo histórico de mensagens e exibe
+            messageHistory.forEach((data) => {
+                const li = document.createElement('div');
+                li.classList.add('message');
+
+                // Adiciona a classe "own" ou "other" dependendo do usuário
+                if (data.user === userName) {
+                    li.classList.add('own');
+                } else {
+                    li.classList.add('other');
+                }
+
+                // Cria o avatar
+                const avatar = document.createElement('div');
+                avatar.classList.add('avatar');
+                avatar.style.backgroundColor = data.user === userName ? avatarColor : data.color;
+
+                // Cria a mensagem
+                const messageContent = document.createElement('div');
+                messageContent.classList.add('messageContent');
+                messageContent.innerHTML = `<strong>${data.user}:</strong> ${data.message}`;
+
+                // Adiciona timestamp
+                const timestamp = document.createElement('span');
+                timestamp.classList.add('timestamp');
+                timestamp.textContent = new Date(data.timestamp).toLocaleTimeString();
+
+                messageContent.appendChild(timestamp);
+
+                li.appendChild(avatar);
+                li.appendChild(messageContent);
+
+                // Adiciona a mensagem ao chat
+                messagesList.appendChild(li);
+            });
+
+            // Rola para a última mensagem
+            messagesList.scrollTop = messagesList.scrollHeight;
+        }
+
+        // Enviar notificação de saída quando o usuário fechar a aba
+        window.addEventListener('beforeunload', () => {
+            ws.send(JSON.stringify({
+                user: userName,
+                color: userColor,
+                message: `${userName} saiu do chat!`,
+                type: 'notification'
+            }));
+        });
+
+    </script>
+
+</body>
+</html>
